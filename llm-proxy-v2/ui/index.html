@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM Proxy</title>
+<style>
+:root {
+  --bg: #0e0e11;
+  --bg2: #13131a;
+  --surface: #1c1c24;
+  --surface2: #22222e;
+  --border: rgba(255,255,255,0.07);
+  --border2: rgba(255,255,255,0.13);
+  --text: #e2e2ea;
+  --text2: #8888a0;
+  --text3: #44445a;
+  --accent: #7c6fff;
+  --accent2: #a08fff;
+  --accent-dim: rgba(124,111,255,0.15);
+  --green: #4ade80;
+  --green-dim: rgba(74,222,128,0.12);
+  --amber: #fbbf24;
+  --amber-dim: rgba(251,191,36,0.12);
+  --red: #f87171;
+  --red-dim: rgba(248,113,113,0.12);
+  --r: 8px;
+  --rl: 12px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace; font-size: 13px; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+/* Topbar */
+#topbar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--bg2); flex-shrink: 0; }
+.logo { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; color: var(--accent2); text-transform: uppercase; }
+.logo em { color: var(--text3); font-style: normal; }
+#browser-status { font-size: 10px; padding: 2px 8px; border-radius: 20px; font-weight: 700; letter-spacing: 0.05em; }
+#browser-status.ready { background: var(--green-dim); color: var(--green); }
+#browser-status.loading { background: var(--amber-dim); color: var(--amber); }
+#browser-status.offline { background: var(--red-dim); color: var(--red); }
+.spacer { flex: 1; }
+#stats { display: flex; gap: 16px; font-size: 11px; color: var(--text3); }
+#stats span { display: flex; align-items: center; gap: 4px; }
+#stats b { color: var(--text2); font-weight: 600; }
+
+/* Layout */
+#main { display: flex; flex: 1; overflow: hidden; }
+
+/* Left: Queue */
+#sidebar { width: 270px; flex-shrink: 0; border-right: 1px solid var(--border); display: flex; flex-direction: column; background: var(--bg2); }
+#sidebar-header { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+#sidebar-header h2 { font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text3); }
+#clear-btn { font-size: 10px; color: var(--text3); background: none; border: none; cursor: pointer; font-family: inherit; padding: 2px 6px; border-radius: 4px; }
+#clear-btn:hover { color: var(--text2); background: var(--surface); }
+#job-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 3px; }
+.job-card { padding: 10px 11px; border-radius: var(--r); background: var(--surface); border: 1px solid var(--border); cursor: pointer; transition: all 0.12s; }
+.job-card:hover { background: var(--surface2); border-color: var(--border2); }
+.job-card.active { border-color: var(--accent); background: var(--accent-dim); }
+.jc-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.jc-id { font-size: 9px; color: var(--text3); font-weight: 700; letter-spacing: 0.05em; }
+.jc-badge { font-size: 9px; padding: 1px 6px; border-radius: 20px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.jc-badge.pending { background: var(--amber-dim); color: var(--amber); }
+.jc-badge.running { background: var(--accent-dim); color: var(--accent2); }
+.jc-badge.done { background: var(--green-dim); color: var(--green); }
+.jc-badge.error { background: var(--red-dim); color: var(--red); }
+.jc-badge.cancelled { background: var(--border); color: var(--text3); }
+.jc-label { font-size: 11px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
+.jc-time { font-size: 10px; color: var(--text3); margin-top: 3px; }
+#queue-empty { text-align: center; padding: 40px 20px; color: var(--text3); font-size: 11px; line-height: 1.8; }
+
+/* Center: Response viewer */
+#viewer { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+#response-area { flex: 1; overflow-y: auto; padding: 20px 24px; display: flex; flex-direction: column; gap: 16px; }
+#viewer-empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--text3); text-align: center; }
+#viewer-empty h3 { font-size: 13px; color: var(--text2); font-weight: 500; margin-bottom: 4px; }
+#viewer-empty p { font-size: 11px; line-height: 1.7; max-width: 260px; }
+.msg { display: flex; gap: 10px; }
+.msg.user { flex-direction: row-reverse; }
+.avatar { width: 26px; height: 26px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 800; margin-top: 1px; }
+.msg.user .avatar { background: var(--accent); color: #fff; }
+.msg.assistant .avatar { background: var(--surface2); color: var(--accent2); border: 1px solid var(--border2); }
+.bubble { padding: 11px 14px; border-radius: var(--rl); line-height: 1.7; font-size: 13px; max-width: 78%; white-space: pre-wrap; word-break: break-word; }
+.msg.user .bubble { background: var(--accent-dim); border: 1px solid rgba(124,111,255,0.18); }
+.msg.assistant .bubble { background: var(--surface); border: 1px solid var(--border); }
+.typing { display: flex; gap: 5px; align-items: center; padding: 14px; }
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: pulse 1.2s infinite; }
+.dot:nth-child(2) { animation-delay: 0.2s; }
+.dot:nth-child(3) { animation-delay: 0.4s; }
+@keyframes pulse { 0%,60%,100%{transform:translateY(0);opacity:0.6} 30%{transform:translateY(-5px);opacity:1} }
+.msg-time { font-size: 10px; color: var(--text3); margin-top: 3px; padding: 0 4px; }
+.msg.user .msg-time { text-align: right; }
+
+/* Copy button on response */
+.bubble-wrap { display: flex; flex-direction: column; max-width: 78%; }
+.bubble-actions { display: flex; gap: 6px; margin-top: 4px; padding: 0 2px; }
+.bubble-action { font-size: 10px; color: var(--text3); background: none; border: none; cursor: pointer; font-family: inherit; padding: 2px 6px; border-radius: 4px; }
+.bubble-action:hover { color: var(--text2); background: var(--surface); }
+
+/* Input bar */
+#input-bar { border-top: 1px solid var(--border); padding: 12px 16px; background: var(--bg2); flex-shrink: 0; }
+.input-row { display: flex; gap: 8px; align-items: flex-end; }
+#prompt-input { flex: 1; background: var(--surface); border: 1px solid var(--border2); border-radius: var(--r); color: var(--text); font-family: inherit; font-size: 13px; padding: 9px 12px; resize: none; min-height: 40px; max-height: 140px; line-height: 1.55; outline: none; transition: border-color 0.15s; }
+#prompt-input:focus { border-color: var(--accent); }
+#prompt-input::placeholder { color: var(--text3); }
+.btn-group { display: flex; flex-direction: column; gap: 4px; }
+#send-btn { background: var(--accent); border: none; border-radius: var(--r); color: #fff; font-family: inherit; font-size: 12px; font-weight: 700; padding: 9px 16px; cursor: pointer; white-space: nowrap; transition: background 0.15s; letter-spacing: 0.02em; }
+#send-btn:hover:not(:disabled) { background: var(--accent2); }
+#send-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+#queue-btn { background: var(--surface); border: 1px solid var(--border2); border-radius: var(--r); color: var(--text2); font-family: inherit; font-size: 11px; padding: 5px 12px; cursor: pointer; transition: all 0.15s; }
+#queue-btn:hover { color: var(--text); border-color: var(--accent); }
+.input-opts { display: flex; align-items: center; gap: 14px; margin-top: 8px; flex-wrap: wrap; }
+.opt { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text2); cursor: pointer; user-select: none; }
+.opt input[type=checkbox] { accent-color: var(--accent); cursor: pointer; }
+.opt select { background: var(--surface); border: 1px solid var(--border2); border-radius: 5px; color: var(--text2); font-family: inherit; font-size: 11px; padding: 2px 6px; outline: none; cursor: pointer; }
+#char-count { margin-left: auto; font-size: 10px; color: var(--text3); }
+
+/* Batch import modal */
+#batch-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 100; align-items: center; justify-content: center; }
+#batch-modal.show { display: flex; }
+.modal-box { background: var(--bg2); border: 1px solid var(--border2); border-radius: var(--rl); padding: 20px; width: 520px; max-width: 90vw; }
+.modal-box h3 { font-size: 13px; margin-bottom: 4px; color: var(--text); font-weight: 600; }
+.modal-box p { font-size: 11px; color: var(--text2); margin-bottom: 12px; line-height: 1.6; }
+#batch-input { width: 100%; background: var(--surface); border: 1px solid var(--border2); border-radius: var(--r); color: var(--text); font-family: inherit; font-size: 12px; padding: 10px 12px; height: 180px; resize: vertical; outline: none; line-height: 1.6; }
+#batch-input:focus { border-color: var(--accent); }
+.modal-actions { display: flex; gap: 8px; margin-top: 12px; justify-content: flex-end; }
+.modal-actions button { font-family: inherit; font-size: 12px; padding: 7px 16px; border-radius: var(--r); cursor: pointer; border: 1px solid var(--border2); }
+#batch-cancel { background: var(--surface); color: var(--text2); }
+#batch-submit { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 700; }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<div id="topbar">
+  <span class="logo">LLM<em> // </em>Proxy</span>
+  <span id="browser-status" class="loading">● CONNECTING</span>
+  <span class="spacer"></span>
+  <div id="stats">
+    <span>Pending <b id="stat-pending">0</b></span>
+    <span>Done <b id="stat-done">0</b></span>
+    <span>Errors <b id="stat-errors">0</b></span>
+    <span id="sel-status" title="Selector cache status">Selectors <b id="stat-selectors">—</b></span>
+    <button onclick="clearSelectors()" style="font-size:10px;background:var(--surface);border:1px solid var(--border2);border-radius:4px;color:var(--text3);padding:2px 8px;cursor:pointer;font-family:inherit" title="Clear cached selectors and force re-detection on next prompt">↺ Selectors</button>
+  </div>
+</div>
+
+<div id="main">
+  <!-- Queue sidebar -->
+  <div id="sidebar">
+    <div id="sidebar-header">
+      <h2>Queue</h2>
+      <button id="clear-btn" onclick="clearCompleted()">Clear done</button>
+    </div>
+    <div id="job-list">
+      <div id="queue-empty">No jobs yet.<br>Submit a prompt to begin.</div>
+    </div>
+  </div>
+
+  <!-- Response viewer -->
+  <div id="viewer">
+    <div id="response-area">
+      <div id="viewer-empty">
+        <h3>LLM Proxy</h3>
+        <p>Submit a prompt below or queue a batch. Responses stream in real time from ChatGPT.</p>
+      </div>
+    </div>
+    <div id="input-bar">
+      <div class="input-row">
+        <textarea id="prompt-input" placeholder="Enter a prompt..." rows="1"></textarea>
+        <div class="btn-group">
+          <button id="send-btn" onclick="sendPrompt()">Send →</button>
+          <button id="queue-btn" onclick="showBatchModal()">Batch ↗</button>
+        </div>
+      </div>
+      <div class="input-opts">
+        <label class="opt">
+          <input type="checkbox" id="new-chat-opt" checked>
+          New chat per prompt
+        </label>
+        <label class="opt">
+          Stream
+          <input type="checkbox" id="stream-opt" checked>
+        </label>
+        <span id="char-count">0 chars</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Batch modal -->
+<div id="batch-modal">
+  <div class="modal-box">
+    <h3>Batch import</h3>
+    <p>One prompt per line. Each will be queued as a separate job and processed in order.</p>
+    <textarea id="batch-input" placeholder="Summarize the following: ...&#10;Translate this to Spanish: ...&#10;Write a haiku about: ..."></textarea>
+    <div class="modal-actions">
+      <button id="batch-cancel" onclick="hideBatchModal()">Cancel</button>
+      <button id="batch-submit" onclick="submitBatch()">Queue all →</button>
+    </div>
+  </div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+const jobs = new Map();
+let activeJobId = null;
+let streamBuffers = new Map(); // jobId -> accumulated text
+
+// --- Socket events ---
+socket.on('browser:ready', () => setStatus('ready', '● READY'));
+socket.on('browser:status', ({ ready }) => {
+  if (ready) setStatus('ready', '● READY');
+});
+
+socket.on('queue:refresh', (allJobs) => {
+  allJobs.forEach(j => jobs.set(j.id, j));
+  renderQueue();
+  updateStats();
+});
+
+socket.on('job:added', (job) => {
+  jobs.set(job.id, job);
+  renderQueue();
+  updateStats();
+  // Auto-select the new job
+  selectJob(job.id);
+});
+
+socket.on('job:update', (job) => {
+  jobs.set(job.id, job);
+  renderQueue();
+  updateStats();
+  if (activeJobId === job.id) renderActiveJob();
+});
+
+socket.on('job:chunk', ({ id, chunk }) => {
+  if (!streamBuffers.has(id)) streamBuffers.set(id, '');
+  streamBuffers.set(id, streamBuffers.get(id) + chunk);
+  if (activeJobId === id) updateStreamingBubble(streamBuffers.get(id));
+});
+
+socket.on('job:done', ({ id, response }) => {
+  streamBuffers.delete(id);
+  if (activeJobId === id) renderActiveJob();
+});
+
+socket.on('job:error', ({ id, error }) => {
+  streamBuffers.delete(id);
+  if (activeJobId === id) renderActiveJob();
+});
+
+// --- UI ---
+function setStatus(type, text) {
+  const el = document.getElementById('browser-status');
+  el.className = type;
+  el.textContent = text;
+}
+
+function renderQueue() {
+  const list = document.getElementById('job-list');
+  const empty = document.getElementById('queue-empty');
+  const jobArr = [...jobs.values()].reverse();
+
+  if (jobArr.length === 0) {
+    empty.style.display = 'block';
+    // Remove all job cards
+    list.querySelectorAll('.job-card').forEach(el => el.remove());
+    return;
+  }
+  empty.style.display = 'none';
+
+  // Rebuild all cards (simple approach for now)
+  list.innerHTML = '';
+  jobArr.forEach(job => {
+    const card = document.createElement('div');
+    card.className = `job-card ${job.status} ${activeJobId === job.id ? 'active' : ''}`;
+    card.dataset.id = job.id;
+    card.onclick = () => selectJob(job.id);
+
+    const elapsed = job.completedAt && job.startedAt
+      ? ((job.completedAt - job.startedAt) / 1000).toFixed(1) + 's'
+      : job.startedAt ? 'running...' : timeAgo(job.createdAt);
+
+    card.innerHTML = `
+      <div class="jc-top">
+        <span class="jc-id">#${job.id}</span>
+        <span class="jc-badge ${job.status}">${job.status}</span>
+      </div>
+      <div class="jc-label">${escHtml(job.label)}</div>
+      <div class="jc-time">${elapsed}</div>
+    `;
+    list.appendChild(card);
+  });
+}
+
+function updateStats() {
+  const all = [...jobs.values()];
+  document.getElementById('stat-pending').textContent = all.filter(j => j.status === 'pending' || j.status === 'running').length;
+  document.getElementById('stat-done').textContent = all.filter(j => j.status === 'done').length;
+  document.getElementById('stat-errors').textContent = all.filter(j => j.status === 'error').length;
+}
+
+function selectJob(id) {
+  activeJobId = id;
+  renderQueue(); // re-render to update active highlight
+  renderActiveJob();
+}
+
+function renderActiveJob() {
+  const area = document.getElementById('response-area');
+  const job = jobs.get(activeJobId);
+  if (!job) return;
+
+  const streamText = streamBuffers.get(activeJobId);
+
+  area.innerHTML = '';
+
+  // User message
+  area.appendChild(makeMsg('user', job.prompt, formatTime(job.createdAt)));
+
+  if (job.status === 'running' && !streamText) {
+    // Typing indicator
+    const typing = document.createElement('div');
+    typing.className = 'msg assistant';
+    typing.id = 'typing-indicator';
+    typing.innerHTML = `
+      <div class="avatar">AI</div>
+      <div class="bubble typing"><div class="dot"></div><div class="dot"></div><div class="dot"></div></div>
+    `;
+    area.appendChild(typing);
+  } else if (streamText || job.response) {
+    const text = job.response || streamText;
+    const msgEl = makeMsg('assistant', text, job.completedAt ? formatTime(job.completedAt) : '');
+    msgEl.id = 'streaming-bubble';
+    area.appendChild(msgEl);
+
+    // Copy button
+    if (job.status === 'done') {
+      const wrap = msgEl.querySelector('.bubble-wrap') || msgEl;
+      const actions = document.createElement('div');
+      actions.className = 'bubble-actions';
+      actions.innerHTML = `<button class="bubble-action" onclick="copyResponse('${job.id}')">Copy</button>`;
+      const bubble = msgEl.querySelector('.bubble');
+      if (bubble) bubble.after(actions);
+    }
+  } else if (job.status === 'error') {
+    area.appendChild(makeMsg('assistant', `⚠ Error: ${job.error}`, formatTime(job.completedAt)));
+  } else if (job.status === 'pending') {
+    const el = document.createElement('div');
+    el.style.cssText = 'color:var(--text3);font-size:11px;padding:12px 0;';
+    el.textContent = 'Waiting in queue...';
+    area.appendChild(el);
+  }
+
+  area.scrollTop = area.scrollHeight;
+}
+
+function updateStreamingBubble(text) {
+  const existing = document.getElementById('streaming-bubble');
+  const area = document.getElementById('response-area');
+
+  // Remove typing indicator if present
+  const typing = document.getElementById('typing-indicator');
+  if (typing) typing.remove();
+
+  if (existing) {
+    existing.querySelector('.bubble').textContent = text;
+  } else {
+    const msg = makeMsg('assistant', text, '');
+    msg.id = 'streaming-bubble';
+    area.appendChild(msg);
+  }
+  area.scrollTop = area.scrollHeight;
+}
+
+function makeMsg(role, text, time) {
+  const el = document.createElement('div');
+  el.className = `msg ${role}`;
+  el.innerHTML = `
+    <div class="avatar">${role === 'user' ? 'YOU' : 'AI'}</div>
+    <div class="bubble-wrap">
+      <div class="bubble">${escHtml(text)}</div>
+      <div class="msg-time">${time}</div>
+    </div>
+  `;
+  return el;
+}
+
+// --- Actions ---
+async function sendPrompt() {
+  const input = document.getElementById('prompt-input');
+  const prompt = input.value.trim();
+  if (!prompt) return;
+
+  const newChat = document.getElementById('new-chat-opt').checked;
+
+  document.getElementById('send-btn').disabled = true;
+  input.value = '';
+  updateCharCount();
+
+  try {
+    const res = await fetch('/api/prompt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ prompt, newChat })
+    });
+    await res.json(); // job:added will fire via socket
+  } catch (err) {
+    console.error(err);
+  } finally {
+    document.getElementById('send-btn').disabled = false;
+    input.focus();
+  }
+}
+
+async function clearCompleted() {
+  await fetch('/api/jobs/completed', { method: 'DELETE' });
+  // queue:refresh will fire via socket
+}
+
+function copyResponse(id) {
+  const job = jobs.get(id);
+  if (!job?.response) return;
+  navigator.clipboard.writeText(job.response);
+}
+
+// Batch modal
+function showBatchModal() {
+  document.getElementById('batch-modal').classList.add('show');
+  document.getElementById('batch-input').focus();
+}
+function hideBatchModal() {
+  document.getElementById('batch-modal').classList.remove('show');
+}
+async function submitBatch() {
+  const raw = document.getElementById('batch-input').value;
+  const prompts = raw.split('\n').map(s => s.trim()).filter(Boolean);
+  if (!prompts.length) return;
+
+  const newChat = document.getElementById('new-chat-opt').checked;
+  hideBatchModal();
+  document.getElementById('batch-input').value = '';
+
+  await fetch('/api/batch', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompts, newChatPerPrompt: newChat })
+  });
+}
+
+// --- Input helpers ---
+const promptInput = document.getElementById('prompt-input');
+promptInput.addEventListener('input', () => {
+  // Auto-resize
+  promptInput.style.height = 'auto';
+  promptInput.style.height = Math.min(promptInput.scrollHeight, 140) + 'px';
+  updateCharCount();
+});
+promptInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendPrompt();
+  }
+});
+function updateCharCount() {
+  document.getElementById('char-count').textContent = promptInput.value.length + ' chars';
+}
+
+async function clearSelectors() {
+  await fetch('/api/selectors', { method: 'DELETE' });
+  document.getElementById('stat-selectors').textContent = '0';
+  document.getElementById('stat-selectors').style.color = 'var(--amber)';
+  setTimeout(pollSelectorHealth, 1000);
+}
+
+async function pollSelectorHealth() {
+  try {
+    const res = await fetch('/api/selectors');
+    const cache = await res.json();
+    const entries = Object.values(cache).filter(Boolean);
+    const el = document.getElementById('stat-selectors');
+    el.textContent = entries.length + '/' + Object.keys(cache).length;
+    el.style.color = entries.length === Object.keys(cache).length ? 'var(--green)' : 'var(--amber)';
+  } catch {}
+}
+
+// Poll selector health every 5s
+pollSelectorHealth();
+setInterval(pollSelectorHealth, 5000);
+  if (e.target === e.currentTarget) hideBatchModal();
+});
+
+// --- Utils ---
+function escHtml(s) {
+  return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function formatTime(ts) {
+  if (!ts) return '';
+  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+}
+function timeAgo(ts) {
+  const s = Math.floor((Date.now() - ts) / 1000);
+  if (s < 60) return `${s}s ago`;
+  return `${Math.floor(s/60)}m ago`;
+}
+</script>
+</body>
+</html>

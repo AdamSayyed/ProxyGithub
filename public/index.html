@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM Proxy Admin</title>
+<link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+
+<div class="card">
+  <h1>LLM Proxy Admin <span id="status-badge" class="status-badge">OFFLINE</span></h1>
+  
+  <div class="stats">
+    <div class="stat"><span>Queue Jobs</span><b id="queue-size">0</b></div>
+    <div class="stat"><span>Total Processed</span><b id="total-jobs">0</b></div>
+  </div>
+
+  <div class="controls">
+    <button id="btn-start" class="btn-start">Power ON</button>
+    <button id="btn-stop" class="btn-stop">Power OFF</button>
+  </div>
+
+  <div class="section">
+    <span class="label">Connection Port</span>
+    <div class="code-block" id="port-info">Loading...</div>
+  </div>
+
+  <div class="section">
+    <span class="label">API Key (Authorization Header)</span>
+    <div class="code-block" id="key-info">Loading...</div>
+  </div>
+</div>
+
+<script src="/admin.js"></script>
+</body>
+</html>
