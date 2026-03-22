@@ -16,4 +16,4 @@
 - Connect the upcoming Browser Extension pointing it at `http://127.0.0.1:3000/api/prompt`.
 
 ## Manual Validation
-Run `node index.js`, navigate to `http://localhost:3000`, click 'Power ON', and manually hit `/api/prompt` using `curl` with the generated API Key to confirm the entire loop functions securely.
+Run `node index.js`, navigate to `http://localhost:3000`, click 'Power ON', and manually hit `/api/prompt` using `curl` with the generated API Key to confirm the entire loop functions securely.    
