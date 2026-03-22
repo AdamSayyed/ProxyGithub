@@ -1,33 +1,30 @@
 ## Goal
-Harden the existing ChatGPT Playwright proxy into a reliable, standalone, generic microservice API that can securely and robustly serve external clients without brittle dependencies.
+Create a click-to-run desktop experience for the LLM Proxy and display API usage instructions directly on its dashboard interface.
 
 ## Constraints
-- Must maintain the existing `queue.js` and `browser.js` Playwright automation for actual generation.
-- The API must accept generic HTTP POST requests and cleanly return streams.
-- Port 3000 should be configurable.
-- Changes must not break the existing static HTML UI while offering improved paradigms for new clients.
+- Must avoid manual terminal `npm start` commands.
+- The user must be able to launch the app via a desktop icon (Windows).
+- API instructions must be visible within the application's graphical UI.
 
 ## Known context
-- Currently, `index.js` tightly couples Socket.IO, static file serving, and route definitions.
-- Missing standardized error codes or structured JSON responses.
-- Streaming responses currently forces clients to use Socket.IO (`job:chunk` events).
-- `index.js` already has basic endpoints (`/api/prompt`, `/api/batch`, `/api/jobs`).
+- The application is a Node.js Express server running on `localhost:3000`.
+- It currently serves an Admin Dashboard from the `public/` directory.
+- The user is operating on a Windows machine.
 
 ## Risks
-- **Socket.IO Coupling:** Modifying how chunks are emitted might break the existing `index.html` frontend if not careful.
-- **Zombie Browsers:** If a job hangs permanently, the queue stalls forever.
-- **CORS limitations:** New clients (like extensions) will be blocked trying to hit `localhost:3000` from different origins.
+- Port collisions (e.g., clicking the shortcut twice might try to start the server twice on port 3000).
+- Node.js PATH issues when executing from a raw desktop shortcut instead of a configured developer terminal.
+- A fully hidden backend console might make it harder to spot terminal-level browser errors.
 
 ## Options (2–4)
-1. **Server-Sent Events (SSE) + CORS + Timeouts:** Decouple streaming from Socket.IO by adding an SSE endpoint (`/api/stream/:id`), allowing native `fetch` support. Add global CORS. Implement a `Promise.race()` timeout to prevent queue stalling. 
-2. **Full REST Polling Architecture:** Completely remove all streaming (Socket.IO and SSE). Clients just POST a job and poll `/api/jobs/:id` every 500ms for updates. Safest but highest latency.
-3. **GraphQL API Rewrite:** Strip the Express REST routes entirely and replace them with a GraphQL server + Subscriptions for streaming.
+1. **Batch Script Shortcut + Web UI Update:** Create a simple Windows `.vbs` or `.bat` script that starts `node index.js` in the background and automatically opens the user's default web browser to `http://localhost:3000`. We update `public/index.html` to clearly display the API endpoints and JSON examples.
+2. **Electron GUI Wrapper:** Bundle the local Express server inside an Electron desktop app. This provides a native `.exe` with a dedicated window instead of a web browser tab. Needs extra build steps.
+3. **Vercel pkg / Node Executable CLI:** Compile the Node app into a standalone `.exe` using a package like `pkg`. The executable would still just launch a terminal and open a browser tab, but avoids needing `node` globally exposed in the shortcut.
 
 ## Recommendation
-**Option 1 (SSE + CORS + Timeouts)** is the most robust and pragmatic choice. Building a dedicated SSE endpoint allows us to keep the Socket.IO server running for backwards compatibility with the existing web UI, while giving new clients (extensions, bash scripts) a dependency-free way to stream tokens. Adding basic timeouts keeps the queue healthy.
+**Option 1 (Batch Script Shortcut + Web UI Update)** is the most robust, lightweight approach without adding major architectural overhead. We can write a script that launches the proxy and opens the UI in one click. Modifying the existing `public/index.html` admin dashboard to include API documentation handles the UI requirement perfectly.
 
 ## Acceptance criteria
-- [ ] SSE endpoint `/api/stream/:id` successfully streams chunks to a plain `curl` request.
-- [ ] Cross-Origin Resource Sharing (cors) is enabled for all origins.
-- [ ] Queue processing includes a fallback timeout if `browser.sendPrompt` stalls.
-- [ ] Configuration is extracted to a `.env` file (e.g. `PORT`, `ALLOWED_ORIGINS`).
+- A clickable desktop shortcut that cleanly starts the background proxy server and opens the UI.
+- The web UI (`index.html`) prominently features API instructions (how to call `/admin/start`, `/api/prompt`, etc.).
+- Simple, reliable startup without needing the user to use a terminal.

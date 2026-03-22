@@ -32,6 +32,30 @@
   </div>
 </div>
 
+<div class="card" style="width: 500px; max-width: 100%;">
+  <h1>API Instructions</h1>
+  
+  <div class="section">
+    <span class="label">1. Start the Browser Engine (Required)</span>
+    <div class="code-block" style="color: #cbd5e1;">POST /api/admin/start</div>
+  </div>
+
+  <div class="section">
+    <span class="label">2. Prompt the LLM & Get Job ID</span>
+    <div class="code-block" style="white-space: pre; color: #cbd5e1;">POST /api/prompt
+Content-Type: application/json
+{
+  "prompt": "Hello!",
+  "newChat": true
+}</div>
+  </div>
+
+  <div class="section">
+    <span class="label">3. Stream Response Events (SSE)</span>
+    <div class="code-block" style="color: #cbd5e1;">GET /api/stream/{job_id}</div>
+  </div>
+</div>
+
 <script src="/admin.js"></script>
 </body>
 </html>
